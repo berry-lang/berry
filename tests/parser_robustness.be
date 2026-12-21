@@ -28,3 +28,29 @@ expect_syntax_error(deep_if, 'deep if/end')
 
 # A normal-depth nested expression should still compile fine.
 compile('var a = (((((((((1 + 2)))))))))')
+
+# Direct stmtlist callers (while, for, function body, except block) are subject
+# to BE_MAX_PARSER_DEPTH, like if/end.
+def nest(o, c, n)
+    var s = ''
+    for i : 1..n s += o end
+    for i : 1..n s += c end
+    return s
+end
+compile(nest('while false ', 'end ', 25))
+expect_syntax_error(nest('while false ', 'end ', 26), 'deep while/end')
+compile(nest('def f() ', 'end ', 25))
+expect_syntax_error(nest('def f() ', 'end ', 26), 'deep def/end')
+compile(nest('try except .. ', 'end ', 25))
+expect_syntax_error(nest('try except .. ', 'end ', 26), 'deep except block')
+compile(nest('for i : 0 .. -1 ', 'end ', 23))
+expect_syntax_error(nest('for i : 0 .. -1 ', 'end ', 24), 'deep for/end')
+# Nested static classes are counted too (the outer class is not).
+def nest_static(n)
+    var s = 'class A0 '
+    for i : 1..n s += 'static class A' + str(i) + ' ' end
+    for i : 0..n s += 'end ' end
+    return s
+end
+compile(nest_static(25))
+expect_syntax_error(nest_static(26), 'deep static class')
