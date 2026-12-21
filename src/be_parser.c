@@ -1619,7 +1619,9 @@ static void classstaticclass_stmt(bparser *parser, bclass *c_out, bexpdesc *e_ou
         new_var(parser, name, &e_class);    /* add a local var to the static initialization code for static members */
         be_code_class(parser->finfo, &e_class, c);
         class_inherit(parser, &e_class);
+        enter_recursion(parser);
         class_block(parser, c, &e_class);
+        leave_recursion(parser);
         be_class_compress(parser->vm, c); /* compress class size */
         match_token(parser, KeyEnd); /* skip 'end' */
         /* add the code to copy the class object to the static member */
@@ -1828,21 +1830,26 @@ static void statement(bparser *parser)
     be_assert(parser->finfo->freereg >= be_list_count(parser->finfo->local));
 }
 
-static void stmtlist(bparser *parser)
+static void stmtlist_raw(bparser *parser)
 {
     while (block_follow(parser)) {
         statement(parser);
     }
 }
 
+static void stmtlist(bparser *parser)
+{
+    enter_recursion(parser);
+    stmtlist_raw(parser);
+    leave_recursion(parser);
+}
+
 static void block(bparser *parser, int type)
 {
     bblockinfo binfo;
-    enter_recursion(parser);
     begin_block(parser->finfo, &binfo, type);
     stmtlist(parser);
     end_block(parser);
-    leave_recursion(parser);
 }
 
 static void mainfunc(bparser *parser, bclosure *cl)
@@ -1854,7 +1861,7 @@ static void mainfunc(bparser *parser, bclosure *cl)
     finfo.proto->name = be_newstr(parser->vm, funcname(parser));
     cl->proto = finfo.proto;
     be_remove(parser->vm, -3);  /* pop proto from stack */
-    stmtlist(parser);
+    stmtlist_raw(parser);  /* top level is not a nested body */
     end_func(parser);
     match_token(parser, TokenEOS); /* skip EOS */
 }
