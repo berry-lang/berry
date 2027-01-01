@@ -123,6 +123,15 @@ static int eqnode(bvm *vm, bmapnode *node, bvalue *key, uint32_t hash)
     return 0;
 }
 
+
+/* A bmapiter is an opaque cursor that holds the index of the next slot to
+ * visit, not a node pointer. Scripts can insert into a map while iterating it,
+ * and an insert that resizes the map frees the old slots array; an index stays
+ * valid against whatever array the map has now. The iteration order after
+ * such a change is unspecified, but it never reads freed memory. */
+#define iter_get(iter)          ((size_t)(*(iter)))
+#define iter_set(iter, idx)     (*(iter) = (bmapiter)(size_t)(idx))
+
 static bmapnode* findprev(bmap *map, bmapnode *list, bmapnode *slot)
 {
     int n, pos = pos(map, slot);
@@ -335,12 +344,19 @@ void be_map_removestr(bvm *vm, bmap *map, bstring *key)
 
 bmapnode* be_map_next(bmap *map, bmapiter *iter)
 {
-    bmapnode *end = map->slots + map->size;
-    *iter = *iter ? *iter + 1 : map->slots;
-    while (*iter < end && isnil(*iter)) {
-        ++(*iter);
+    /* re-read slots and size on every call: they change when the map resizes */
+    bmapnode *slots = map->slots;
+    size_t size = (size_t)map->size;
+    size_t i = iter_get(iter);
+    while (i < size && isnil(&slots[i])) {
+        ++i;
     }
-    return *iter < end ? *iter : NULL;
+    if (i < size) {
+        iter_set(iter, i + 1);  /* resume after this slot on the next call */
+        return &slots[i];
+    }
+    iter_set(iter, size);
+    return NULL;
 }
 
 bmapnode* be_map_val2node(bvalue *value)

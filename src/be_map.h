@@ -35,6 +35,8 @@ struct bmap {
 #endif
 };
 
+/* Opaque iteration cursor: it holds a slot index (see be_map_next), not a
+ * pointer to a node. Never dereference it; use the node be_map_next returns. */
 typedef bmapnode *bmapiter;
 
 #define be_map_iter()       NULL
